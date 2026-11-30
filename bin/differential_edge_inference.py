@@ -21,11 +21,11 @@ if __name__ == '__main__':
 
     # Metrics
     parser.add_argument('--edge_metrics', type=str, required=True,
-                        help='Comma-separated edge-level metrics to compute (e.g., diff-LP,diff-LPxRE); an empty string writes empty placeholder files')
+                        help='Comma-separated edge-level metrics to compute (e.g., diff-LP,diff-LPxVE); an empty string writes empty placeholder files')
 
 
     parser.add_argument('--metric_pvalue', type=str, default='adj-P', choices=['adj-P', 'raw-P'],
-                        help='P-value the p-value based scores (P, LP, LPxRE, LPxVE, Z) use: adjusted (adj-P) or '
+                        help='P-value the p-value based scores (P, LP, LPxVE, Z) use: adjusted (adj-P) or '
                              'unadjusted (raw-P). Both are kept in the output either way.')
 
     # Output
