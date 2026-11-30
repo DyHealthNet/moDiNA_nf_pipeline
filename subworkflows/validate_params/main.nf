@@ -50,8 +50,8 @@ def validateFilteringParams(filter_method, filter_param, filter_metric, filter_r
         return
     }
 
-    // Check filter_metric (raw-P, adj-P or rescaled-E)
-    def valid_filter_metrics = ['raw-P', 'adj-P', 'rescaled-E']
+    // Check filter_metric (raw-P, adj-P or transformed-E)
+    def valid_filter_metrics = ['raw-P', 'adj-P', 'transformed-E']
     if (filter_metric && filter_metric != '') {
         if (!valid_filter_metrics.contains(filter_metric)) {
             error "ERROR: Parameter 'diff_net_analysis.filter_metric' must be one of: ${valid_filter_metrics.join(', ')}"
@@ -73,19 +73,19 @@ def validateFilteringParams(filter_method, filter_param, filter_metric, filter_r
 
 // Metric and algorithm names (keep in sync with moDiNA/src/modina/metrics.py).
 // Every metric is built from one per-context score.
-def scoreTypes() { ['P', 'LP', 'RE', 'VE', 'LPxRE', 'LPxVE'] }
+def scoreTypes() { ['P', 'LP', 'VE', 'LPxVE'] }
 def nodeMetrics() {
-    ['WDC', 'PRC', 'STC'].collectMany { family -> scoreTypes().collect { score -> "${family}-${score}".toString() } }
+    ['STC'].collectMany { family -> scoreTypes().collect { score -> "${family}-${score}".toString() } }
 }
 // Edge metrics computed in a job of their own and ranked in batches of their own (see metricFamily and
 // rankingBatch), so that adding them leaves the jobs of all other metrics, and their -resume cache, unchanged.
 def separateEdgeMetrics() { ['diff-Z'] }
 def edgeMetrics() {
-    scoreTypes().collect { score -> "diff-${score}".toString() } + ['sum-LP-VE', 'sum-LP-RE'] + separateEdgeMetrics()
+    scoreTypes().collect { score -> "diff-${score}".toString() } + ['sum-LP-VE'] + separateEdgeMetrics()
 }
 def rankingAlgorithms() { ['PageRank+', 'PageRank', 'MeanEdgeRank', 'MedianEdgeRank', 'MaxEdgeRank', 'nodeRank', 'MeanProductRank', 'MedianProductRank', 'MaxProductRank', 'MeanMinRank', 'MedianMinRank', 'MaxMinRank'] }
 
-// Family of a node/edge metric (STC, WDC, PRC, diff, sum, or the metric itself for separateEdgeMetrics); the empty
+// Family of a node/edge metric (STC, diff, sum, or the metric itself for separateEdgeMetrics); the empty
 // placeholder metric '' is 'none'. Differential inference runs one job per family and simulation.
 def metricFamily(metric) {
     if (!metric) return 'none'
@@ -103,15 +103,6 @@ def rankingBatch(edge_metric, algorithm) {
 // [[family, [metrics...]], ...] in the order the metrics first appear
 def groupByFamily(metrics) {
     metrics.groupBy { metric -> metricFamily(metric) }.collect { family, members -> [family, members] }
-}
-
-// Effect-size rescaling a metric uses: 'RE' (rank-based), 'VE' (variance-explained) or null (P, LP)
-def effectRescaling(metric) {
-    if (!metric || metric == 'None') return null
-    def score = metric.startsWith('sum-') ? metric.substring(4) : metric.split('-', 2)[1]
-    if (score.contains('RE')) return 'RE'
-    if (score.contains('VE')) return 'VE'
-    return null
 }
 
 def validateNodeMetric(node_metric) {
@@ -167,16 +158,10 @@ def removeInvalidConfigurations(configs, warn = true){
         }
 
         // Check whether for configs with algorithm PageRank+ or a ProductRank or MinRank algorithm the node and edge
-        // metrics are given and use the same effect-size rescaling (RE or VE; P- and LP-based metrics combine with either)
+        // metrics are given
         if (['PageRank+', 'MeanProductRank', 'MedianProductRank', 'MaxProductRank', 'MeanMinRank', 'MedianMinRank', 'MaxMinRank'].contains(ranking_algo)) {
             if (node_metric == '' || edge_metric == '') {
                 if (warn) log.warn "WARNING: Configuration with ranking_algorithm '${ranking_algo}' requires both node_metric and edge_metric to be provided. This configuration will be skipped."
-                continue
-            }
-            def node_rescaling = effectRescaling(node_metric)
-            def edge_rescaling = effectRescaling(edge_metric)
-            if (node_rescaling && edge_rescaling && node_rescaling != edge_rescaling) {
-                if (warn) log.warn "WARNING: Configuration [${node_metric}, ${edge_metric}, ${ranking_algo}] combines different effect-size rescalings (${node_rescaling} and ${edge_rescaling}). This configuration will be skipped."
                 continue
             }
         }

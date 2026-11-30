@@ -2,13 +2,14 @@
 import argparse
 import sys
 import pandas as pd
-import modina 
+import modina
+from modina.statistics_utils import reconcile_flagged_variables
 
 if __name__ == '__main__':
 
     """Parse command line arguments for rescaling networks."""
     parser = argparse.ArgumentParser(
-        description='Perform rescaling of network association scores.',
+        description='Add the variance-explained effect size (transformed-E) to both network association score files.',
         formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
     
@@ -31,14 +32,15 @@ if __name__ == '__main__':
 
     # Nodes present in only one of the two contexts' networks -- flagged (single observed
     # category, or entirely missing) in that context. This is the first step in the pipeline
-    # where both contexts' scores meet, so it's the right place to report them: probit_rescaling
-    # below silently removes them from both networks (via reconcile_flagged_variables) to keep
-    # scores1/scores2 row-aligned, and no later step sees them again to report them.
+    # where both contexts' scores meet, so it's the right place to report them: they are removed
+    # from both networks below (reconcile_flagged_variables) to keep scores1/scores2 row-aligned,
+    # and no later step sees them again to report them.
     removed_nodes = modina.find_flagged_variables(scores1, scores2)
     pd.DataFrame({'label': removed_nodes}).to_csv('removed_nodes.csv', index=False)
+    scores1, scores2, _, _, _ = reconcile_flagged_variables(scores1, scores2)
 
-    # Rescaling
-    scores1, scores2 = modina.probit_rescaling(scores1=scores1, scores2=scores2, metric='rescaled-E')
+    # Variance-explained effect size (VE), used for filtering on 'transformed-E'
+    scores1, scores2 = modina.effect_size_to_r2(scores1, scores2, metric='transformed-E')
 
     scores1.to_csv(f"{args.name_context_1}_rescaled_association_scores.csv", index=False)
     scores2.to_csv(f"{args.name_context_2}_rescaled_association_scores.csv", index=False)

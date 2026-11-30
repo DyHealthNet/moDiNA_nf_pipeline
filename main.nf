@@ -133,7 +133,7 @@ workflow {
         .join(file_meta, by: 0)
         // Result: [meta, net1, net2, ctx1, ctx2, meta_file]
     
-    // One node inference job per simulation and metric family (STC, WDC, PRC, none)
+    // One node inference job per simulation and metric family (STC, none)
     diff_node_input = validate_params.out.node_metric_groups
         .combine(joined_files)
         .map { family, node_ms, meta, net1, net2, ctx1, ctx2, meta_file ->
