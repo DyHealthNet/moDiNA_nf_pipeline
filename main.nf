@@ -9,6 +9,9 @@ include {differential_node_inference} from './modules/differential_node_inferenc
 include {differential_edge_inference} from './modules/differential_edge_inference/main.nf'
 include {rescaling_networks} from './modules/rescaling_networks/main.nf'
 include {node_ranking} from './modules/node_ranking/main.nf'
+include {permutation_null} from './modules/permutation_null/main.nf'
+include {permutation_merge_null} from './modules/permutation_merge_null/main.nf'
+include {permutation_pvalues} from './modules/permutation_pvalues/main.nf'
 include {create_summary_file} from './modules/create_summary_file/main.nf'
 include {snapshot_parameters} from './subworkflows/snapshot_parameters/main.nf'
 
@@ -24,6 +27,18 @@ def rankingBatch(edge_metric, algorithm) {
 }
 
 def metricFileName(id, metric, suffix) { "${outputPrefix(id)}_${metric ?: 'None'}_${suffix}".toString() }
+
+// Permutation test of the differential edges (diff_net_analysis.n_permutations > 0). Params files replace the whole
+// diff_net_analysis map, so the permutation parameters may be absent there (then: off).
+def nPermutations() { (params.diff_net_analysis.n_permutations ?: 0) as int }
+
+// [first, last] permutation numbers of every chunk (one permutation_null job each)
+def permutationChunks() {
+    def n = nPermutations()
+    def k = Math.min((params.diff_net_analysis.permutation_chunks ?: 10) as int, n)
+    def size = Math.ceil(n / k) as int
+    (0..<k).collect { c -> [c * size, Math.min((c + 1) * size, n) - 1] }.findAll { it[0] <= it[1] }
+}
 
 // Batched processes emit one file per metric/configuration; pick the one with the expected name
 def fileByName(files, name) {
@@ -158,13 +173,55 @@ workflow {
         }
     
     differential_edge_inference(diff_edge_input)
+    edge_inference_out = differential_edge_inference.out.edge_metrics
+    edge_file_suffix = 'edge_metrics.csv'
+
+    // ----------- Permutation test of the differential edges (optional) -----------
+    if (nPermutations() > 0) {
+        // Every requested edge metric is recorded in each permutation (context networks inferred once per permutation)
+        all_edge_metrics = validate_params.out.edge_metric_groups
+            .map { family, edge_ms -> edge_ms }
+            .flatten()
+            .filter { it }
+            .unique()
+            .toSortedList()
+            .map { edge_ms -> [edge_ms] }
+
+        // One job per simulation and chunk of permutation numbers
+        permutation_input = joined_files
+            .map { meta, net1, net2, ctx1, ctx2, meta_file -> [meta, ctx1, ctx2, meta_file] }
+            .combine(Channel.fromList(permutationChunks()))
+            .combine(all_edge_metrics)
+            .map { meta, ctx1, ctx2, meta_file, first, last, edge_ms ->
+                [meta + [first: first, last: last], ctx1, ctx2, meta_file, edge_ms]
+            }
+        permutation_null(permutation_input)
+
+        // Combine the chunks of each simulation (released as soon as all chunks are done)
+        n_chunks = permutationChunks().size()
+        null_chunks = permutation_null.out.null_chunk
+            .map { meta, chunk -> [groupKey(meta.subMap('id'), n_chunks), chunk] }
+            .groupTuple()
+            .map { key, chunks -> [key.getGroupTarget(), chunks.sort { it.name }] }
+        permutation_merge_null(null_chunks)
+
+        // p_perm and significant for the edge files of every metric family
+        pvalue_input = differential_edge_inference.out.edge_metrics
+            .map { meta, edge_files, stats_files -> [meta.subMap('id'), meta, edge_files, stats_files] }
+            .combine(permutation_merge_null.out.null_file, by: 0)
+            .map { id, meta, edge_files, stats_files, null_file -> [meta, edge_files, stats_files, null_file] }
+        permutation_pvalues(pvalue_input)
+
+        edge_inference_out = permutation_pvalues.out.edge_metrics
+        edge_file_suffix = 'perm_edge_metrics.csv'
+    }
 
     // Split back into one [meta(id, edge_metric), edge file, stats file] tuple per edge metric
-    diff_edge_metrics = differential_edge_inference.out.edge_metrics
+    diff_edge_metrics = edge_inference_out
         .flatMap { meta, edge_files, stats_files ->
             meta.edge_metrics.collect { edge_m ->
                 [meta.subMap('id') + [edge_metric: edge_m],
-                 fileByName(edge_files, metricFileName(meta.id, edge_m, 'edge_metrics.csv')),
+                 fileByName(edge_files, metricFileName(meta.id, edge_m, edge_file_suffix)),
                  fileByName(stats_files, metricFileName(meta.id, edge_m, 'edge_node_stats.csv'))]
             }
         }

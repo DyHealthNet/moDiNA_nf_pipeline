@@ -21,13 +21,16 @@ process node_ranking {
     // cache) do not depend on it
     def damping_arg = ['PageRank+', 'PageRank'].contains(meta.algorithm) ?
         " \\\n            --pagerank_damping ${params.diff_net_analysis.pagerank_damping}" : ''
+    // With the permutation test, the 'supported' column; without it, the jobs (and their -resume cache) are unchanged
+    def alpha_arg = (params.diff_net_analysis.n_permutations ?: 0) as int > 0 ?
+        " \\\n            --alpha ${params.diff_net_analysis.alpha != null ? params.diff_net_analysis.alpha : 0.05}" : ''
     """
         printf '%s\\n' ${config_lines.collect { "'${it}'" }.join(' ')} > configs.csv
 
         node_ranking.py \\
             --config_file configs.csv \\
             --meta_file "${meta_file}" \\
-            --ranking_algorithm "${meta.algorithm}"${damping_arg}
+            --ranking_algorithm "${meta.algorithm}"${damping_arg}${alpha_arg}
     """
     
 }

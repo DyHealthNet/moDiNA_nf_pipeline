@@ -10,12 +10,23 @@ def validateFilteringParams(filter_method, filter_param, filter_metric, filter_r
         error "ERROR: Parameter 'diff_net_analysis.filter_method' must be provided when 'filter_target' is set"
     }
 
-    def valid_filter_methods = ['degree', 'density', 'quantile']
+    def valid_filter_methods = ['degree', 'density', 'quantile', 'permutation']
 
     if (!valid_filter_methods.contains(filter_method)) {
         error "ERROR: Parameter 'diff_net_analysis.filter_method' must be one of: ${valid_filter_methods.join(', ')}"
     }
     
+    // 'permutation' keeps the edges significant in the permutation test at diff_net_analysis.alpha (filter_param unused)
+    if (filter_method == 'permutation') {
+        if (filter_target != 'differential') {
+            error "ERROR: filter_method 'permutation' requires filter_target 'differential'"
+        }
+        if (!((params.diff_net_analysis.n_permutations ?: 0) as int > 0)) {
+            error "ERROR: filter_method 'permutation' requires the permutation test (diff_net_analysis.n_permutations > 0)"
+        }
+        return
+    }
+
     // Validate filter_param is provided
     if (filter_param == null) {
         error "ERROR: Parameter 'diff_net_analysis.filter_param' must be provided when filter_method is set"
@@ -350,6 +361,30 @@ workflow validate_params {
         log.info "No filter_target provided, filtering will not be applied"
     }
 
+    // Validate the permutation test of the differential edges (optional)
+    def n_perm = params.diff_net_analysis.n_permutations
+    if (n_perm != null && n_perm != '' && n_perm != 0) {
+        if (!(n_perm instanceof Integer) || n_perm < 0) {
+            error "ERROR: Parameter 'diff_net_analysis.n_permutations' must be a non-negative integer (0 skips the permutation test)"
+        }
+        def chunks = params.diff_net_analysis.permutation_chunks
+        if (chunks != null && (!(chunks instanceof Integer) || chunks < 1)) {
+            error "ERROR: Parameter 'diff_net_analysis.permutation_chunks' must be a positive integer"
+        }
+        def seed = params.diff_net_analysis.permutation_seed
+        if (seed != null && !(seed instanceof Integer)) {
+            error "ERROR: Parameter 'diff_net_analysis.permutation_seed' must be an integer"
+        }
+        def alpha = params.diff_net_analysis.alpha
+        if (alpha != null && (!(alpha instanceof Number) || alpha <= 0 || alpha >= 1)) {
+            error "ERROR: Parameter 'diff_net_analysis.alpha' must be in the open interval (0, 1)"
+        }
+        if (params.diff_net_analysis.filter_target == 'context-specific') {
+            error "ERROR: The permutation test (n_permutations > 0) cannot be combined with filter_target 'context-specific', as the filtering would have to be repeated in every permutation. Use filter_target 'differential' (e.g. with filter_method 'permutation')."
+        }
+        log.info "✓ Permutation test: ${n_perm} permutations in ${Math.min((chunks ?: 10) as int, n_perm as int)} chunks, alpha ${alpha != null ? alpha : 0.05}"
+    }
+
     // Validate differential network analysis parameters
 
     def damping = params.diff_net_analysis.pagerank_damping
@@ -427,6 +462,15 @@ workflow validate_params {
         
     if (configs.size() == 0) {
         error "ERROR: No valid configurations found after validation. Please check your parameters."
+    }
+
+    // The maxT permutation test compares every edge with the largest edge of each permuted network; only diff-Z is
+    // on a comparable scale across test types
+    if ((params.diff_net_analysis.n_permutations ?: 0) as int > 0) {
+        def other = configs.collect { it[1] }.findAll { it && it != 'diff-Z' }.unique()
+        if (other) {
+            log.warn "WARNING: The permutation test assumes an edge metric on a comparable scale across test types (diff-Z). Its p-values for ${other.join(', ')} favour the edges of test types with large values."
+        }
     }
 
     // Validate additional differential network analysis parameters
