@@ -26,6 +26,8 @@ process differential_node_inference {
         --nan_value "${params.diff_net_analysis.nan_value}" \
         --num_workers "${task.cpus}" \
         --output_prefix "${params.data_type == 'simulation' ? "sim${meta.id}" : ""}" \
+        --name_context_1 "${params.name_context_1}" \
+        --name_context_2 "${params.name_context_2}" \
         --meta-file "${file_meta}" \
         --test-type "${params.diff_net_analysis.test_type}"
     """

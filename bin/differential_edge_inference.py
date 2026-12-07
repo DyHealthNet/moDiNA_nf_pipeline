@@ -44,7 +44,7 @@ if __name__ == '__main__':
     import os
     def _derive_name(pth):
         base = os.path.basename(pth)
-        for suffix in ('.csv', '_association_scores', '_rescaled_association_scores', '_filtered'):
+        for suffix in ('.csv', '_rescaled_association_scores', '_association_scores', '_filtered'):
             base = base.replace(suffix, '')
         return base or 'context'
     name_context_1 = args.name_context_1 or _derive_name(args.network_context_1)

@@ -43,6 +43,13 @@ if __name__ == '__main__':
     parser.add_argument('--output_prefix', type=str, required=True,
                         help='Prefix for output files')
     
+    # Context names (written to the 'higher_in' column). Default: derived from the network filenames
+    # (e.g. "Male_rescaled_association_scores.csv" -> "Male"), as in differential_edge_inference.py.
+    parser.add_argument('--name_context_1', type=str, required=False, default=None,
+                        help="Name of context 1 (written to the 'higher_in' column)")
+    parser.add_argument('--name_context_2', type=str, required=False, default=None,
+                        help="Name of context 2 (written to the 'higher_in' column)")
+
     # Meta File
     parser.add_argument('--meta-file', type=str, required=True,
                         help='Path to meta file storing the data types of input data.')
@@ -52,6 +59,14 @@ if __name__ == '__main__':
     
     args = parser.parse_args()
 
+    import os
+    def _derive_name(pth):
+        base = os.path.basename(pth)
+        for suffix in ('.csv', '_rescaled_association_scores', '_association_scores', '_filtered'):
+            base = base.replace(suffix, '')
+        return base or 'context'
+    name_context_1 = args.name_context_1 or _derive_name(args.network_context_1)
+    name_context_2 = args.name_context_2 or _derive_name(args.network_context_2)
     
     node_metrics = args.node_metrics.split(',')
 
@@ -83,7 +98,9 @@ if __name__ == '__main__':
                 num_workers=args.num_workers,
                 meta_file = meta.copy(),
                 test_type = args.test_type,
-                metric_pvalue = args.metric_pvalue
+                metric_pvalue = args.metric_pvalue,
+                name1 = name_context_1,
+                name2 = name_context_2
             )
 
         nodes_diff.to_csv(f'{args.output_prefix}_{node_metric}_node_metrics.csv', index=True)
