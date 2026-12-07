@@ -7,7 +7,6 @@ include {filter_context_networks} from './modules/filter_context_networks/main.n
 include {filter_differential_network} from './modules/filter_differential_network/main.nf'
 include {differential_node_inference} from './modules/differential_node_inference/main.nf'
 include {differential_edge_inference} from './modules/differential_edge_inference/main.nf'
-include {rescaling_networks} from './modules/rescaling_networks/main.nf'
 include {node_ranking} from './modules/node_ranking/main.nf'
 include {permutation_null} from './modules/permutation_null/main.nf'
 include {permutation_merge_null} from './modules/permutation_merge_null/main.nf'
@@ -111,20 +110,15 @@ workflow {
         .map { meta, file -> [meta.subMap('id'), file] }
 
 
-    // ----------- Rescaling of association scores -----------
-    rescaling_input = network_context_1.combine(network_context_2)
-        .filter { meta1, net1, meta2, net2 -> meta1.id == meta2.id }
-        .map { meta1, net1, meta2, net2 -> [meta1, net1, net2] }
-    rescaling_networks(rescaling_input)
-
-    rescaled_network_context_1 = rescaling_networks.out.rescaled_network_context_1
-    rescaled_network_context_2 = rescaling_networks.out.rescaled_network_context_2
+    // No separate rescaling step: the variance-explained effect size (VE / transformed-E) is a per-context
+    // transform of raw-E that the filtering and differential edge steps compute themselves, and each step that
+    // combines both contexts removes the nodes flagged in only one of them (reported by differential_edge_inference).
 
     // ----------- Filtering of context-specific networks (optional) -----------
     if (params.diff_net_analysis.filter_target == 'context-specific') {
         // Join all inputs by meta.id
-        filter_input = rescaled_network_context_1
-            .join(rescaled_network_context_2, by: 0)
+        filter_input = network_context_1
+            .join(network_context_2, by: 0)
             .join(file_context_1, by: 0)
             .join(file_context_2, by: 0)
             .map { meta, net1, net2, ctx1, ctx2 ->
@@ -133,16 +127,16 @@ workflow {
         
         filter_context_networks(filter_input)
         // These reassignments are correct - they maintain [meta, file] structure
-        rescaled_network_context_1 = filter_context_networks.out.filtered_network_context_1
-        rescaled_network_context_2 = filter_context_networks.out.filtered_network_context_2
+        network_context_1 = filter_context_networks.out.filtered_network_context_1
+        network_context_2 = filter_context_networks.out.filtered_network_context_2
         file_context_1 = filter_context_networks.out.filtered_input_context_1
         file_context_2 = filter_context_networks.out.filtered_input_context_2
     }
 
     // ----------- Differential network creation -----------
     // Join all files by meta.id first, then combine with metric pairs
-    joined_files = rescaled_network_context_1
-        .join(rescaled_network_context_2, by: 0)
+    joined_files = network_context_1
+        .join(network_context_2, by: 0)
         .join(file_context_1, by: 0)
         .join(file_context_2, by: 0)
         .join(file_meta, by: 0)
@@ -285,11 +279,11 @@ workflow {
         .map { meta, node_metrics_file, edge_metrics_file, ranking_file  ->
             [meta, ranking_file, node_metrics_file, edge_metrics_file]
         }
-        // Add rescaled_network_context_1 and rescaled_network_context_2 by matching meta.id
-        .combine(rescaled_network_context_1)
+        // Add network_context_1 and network_context_2 by matching meta.id
+        .combine(network_context_1)
         .filter { meta_ranking, ranking_file, node_metrics_file, edge_metrics_file, meta_network_1, net ->
             meta_ranking.id == meta_network_1.id}
-        .combine(rescaled_network_context_2)
+        .combine(network_context_2)
         .filter { meta_ranking, ranking_file, node_metrics_file, edge_metrics_file, meta_network_1, net1, meta_network_2, net2 ->
             meta_ranking.id == meta_network_2.id}
         // Add file_context_1 and file_context_2 by matching meta.id

@@ -33,7 +33,7 @@ if __name__ == '__main__':
                         help='Prefix for output files')
 
     # Context names (used to label the per-context raw-P/adj-P/raw-E columns). Default: derived from
-    # the network filenames (e.g. "Male_rescaled_association_scores.csv" -> "Male").
+    # the network filenames (e.g. "Male_association_scores.csv" -> "Male").
     parser.add_argument('--name_context_1', type=str, required=False, default=None,
                         help='Name of context 1 (labels its raw-P/adj-P/raw-E columns)')
     parser.add_argument('--name_context_2', type=str, required=False, default=None,
@@ -56,6 +56,15 @@ if __name__ == '__main__':
     if edge_metrics != ['']:
         scores1 = pd.read_csv(args.network_context_1)
         scores2 = pd.read_csv(args.network_context_2)
+
+        # Nodes present in only one of the two contexts' networks -- flagged (single observed category, or
+        # entirely missing) in that context. compute_diff_edges removes them from both networks to keep the
+        # contexts row-aligned (as do the filtering and node inference steps); report them here, where both
+        # contexts' scores meet. The variance-explained effect size (VE) needs no separate step: it is a
+        # per-context transform of raw-E that compute_diff_edges adds itself.
+        removed_nodes = modina.find_flagged_variables(scores1, scores2)
+        prefix = f'{args.output_prefix}_' if args.output_prefix else ''
+        pd.DataFrame({'label': removed_nodes}).to_csv(f'{prefix}removed_nodes.csv', index=False)
 
     for metric in edge_metrics:
         if metric == "":

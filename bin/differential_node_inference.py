@@ -44,7 +44,7 @@ if __name__ == '__main__':
                         help='Prefix for output files')
     
     # Context names (written to the 'higher_in' column). Default: derived from the network filenames
-    # (e.g. "Male_rescaled_association_scores.csv" -> "Male"), as in differential_edge_inference.py.
+    # (e.g. "Male_association_scores.csv" -> "Male"), as in differential_edge_inference.py.
     parser.add_argument('--name_context_1', type=str, required=False, default=None,
                         help="Name of context 1 (written to the 'higher_in' column)")
     parser.add_argument('--name_context_2', type=str, required=False, default=None,
