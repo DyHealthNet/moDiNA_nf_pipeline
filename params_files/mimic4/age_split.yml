@@ -1,0 +1,37 @@
+name_context_1: "Young"
+name_context_2: "Old"
+run_type: "single"         # run the configuration given in diff_net_analysis
+data_type: "real"
+out_dir: ""
+evaluation: false
+
+real_world_data:
+  path_context_1: ""
+  path_context_2: ""
+  path_meta: ""
+
+diff_net_analysis:
+  # Configuration to run: the best configuration of the simulation benchmark (first row of top_5_configs_on_sim_samplesheet.csv)
+  node_metric: "STC-LPxVE"
+  edge_metric: "diff-Z"
+  ranking_algorithm: "MaxMinRank"
+  pagerank_damping: 0.85      # only used by PageRank+ / PageRank
+  # Not used: only read when run_type is "file"
+  path_config: ""
+  # Context network inference
+  test_type: "nonparametric"  # tests for continuous variables; the benchmark used "parametric"
+  multiple_testing: "bh"      # Benjamini-Hochberg
+  nan_value: -89              # missing-value code of the CHRIS data
+  n_min_valid: 10             # minimum complete samples per pairwise test
+  # Edge filtering: disabled (filter_target empty); the other filter parameters are then not used
+  filter_target: ""
+  filter_method: ""
+  filter_param: ""
+  filter_metric: ""
+  filter_rule: ""
+
+  # Permutation test of the differential edges (single-step maxT); 0 = off
+  n_permutations: 10000
+  permutation_seed: 1        # permutation i is seeded with (seed, i); results don't depend on the chunking
+  permutation_chunks: 20     # number of SLURM jobs (8 cpus each)
+  alpha: 0.05                # family-wise error rate for 'significant' and 'supported'

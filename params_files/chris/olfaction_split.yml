@@ -32,7 +32,7 @@ diff_net_analysis:
   filter_rule: ""
 
   # Permutation test of the differential edges (single-step maxT); 0 = off
-  n_permutations: 10000
+  n_permutations: 0
   permutation_seed: 1        # permutation i is seeded with (seed, i); results don't depend on the chunking
   permutation_chunks: 20     # number of SLURM jobs (8 cpus each)
   alpha: 0.05                # family-wise error rate for 'significant' and 'supported'
