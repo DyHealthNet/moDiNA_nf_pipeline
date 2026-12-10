@@ -2,12 +2,16 @@
 """Benchmark simulation harness for moDiNA.
 
 Reads benchmark_runs.csv (next to this script), writes one params file per run to
-params_files/simulation/<category>/<name>.yml and runs the moDiNA Nextflow pipeline on each,
+params_files/benchmark/<category>/<name>.yml and runs the moDiNA Nextflow pipeline on each,
 sequentially:
 
     nextflow run main.nf -profile <profile> -params-file <params.yml>
 
 (blocking, cwd = the pipeline dir; each run fans out to Slurm itself).
+
+benchmark_runs.csv holds the main baseline (single-edge pairs and one module hub per type) and every axis
+(sample size, sample imbalance, variable size, variable imbalance, background, prevalence, hub strength,
+missingness), each once with adj-P and once with raw-P metrics (categories ending in _rawP).
 
 CSV conventions:
   * `category` is only filled in on the first row of each block and carries down to the rows
@@ -16,27 +20,15 @@ CSV conventions:
     the baseline (e.g. n_500 on the sample-size axis). It is skipped: the baseline run is that level.
   * Every other row must be complete. Exception: background_model, module_size, module_fraction,
     module_correlation, n_hub_cont/n_hub_bi/n_hub_cat, hub_degree_low/hub_degree_high,
-    n_module_hub_cont/n_module_hub_bi/n_module_hub_cat, module_hub_scale and missing_low/missing_high/missing_differential
-    may be left blank (defaults: modules, none, 0.1, 0.2, 0 hubs, 3 and 8, 0 module hubs, 0.5, no missing values;
-    a blank module_size means
-    module_fraction x the number of variables), and so may pagerank_damping (default 0.85, the damping factor of
-    PageRank+ / PageRank) and metric_pvalue (default adj-P; raw-P makes the metrics use unadjusted p-values). background_strength/background_density are only used by
-    background_model scale_free.
-  * The scale-free benchmark of the first submission is benchmark_runs_scale_free.csv (run it with --csv).
+    n_module_hub_cont/n_module_hub_bi/n_module_hub_cat, module_hub_scale and
+    missing_low/missing_high/missing_differential may be left blank (defaults: modules, none, 0.1, 0.2,
+    0 hubs, 3 and 8, 0 module hubs, 0.5, no missing values; a blank module_size means module_fraction x the
+    number of variables), and so may pagerank_damping (default 0.85, the damping factor of PageRank+ /
+    PageRank) and metric_pvalue (default adj-P; raw-P makes the metrics use unadjusted p-values).
+    background_strength/background_density are only used by background_model scale_free.
 
-Run with: python3 run_benchmark_simulation.py [--csv SHEET] [--params-dir DIR] [--only NAME_OR_CATEGORY ...]
-          [--dry-run] [--resume] [--profile conda,slurm] [--path-config configs.csv] [--nextflow PATH]
-
-benchmark_runs_hubs.csv (main baseline with single-edge pairs and one module hub per type, every axis, each
-once with adj-P and once with raw-P metrics) writes to its own folder:
-    python3 run_benchmark_simulation.py --csv benchmark_runs_hubs.csv --params-dir ../../params_files/simulation_hubs
-
-benchmark_runs_hubs.csv holds the missingness family (missingness / missingness_rawP: rates from 10-30 %, shared,
-mixed with 20 % of the variables per context, or all per context). benchmark_runs_missingness.csv (supplement: MCAR
-missingness of increasing amount on the hub main baseline, shared rates, same seeds, so replicate k holds the
-baseline's complete data with values removed) runs only the top configurations of the hub benchmark:
-    python3 run_benchmark_simulation.py --csv benchmark_runs_missingness.csv \
-        --params-dir ../../params_files/simulation_missingness --path-config ../../top_10pct_configs_on_sim_samplesheet.csv
+Run with: python3 run_benchmark_simulation.py [--only NAME_OR_CATEGORY ...] [--dry-run]
+          [--resume] [--profile conda,slurm] [--path-config configs.csv] [--nextflow PATH]
 """
 
 import argparse
@@ -49,7 +41,7 @@ import time
 SCRIPT_DIR   = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, '..', '..'))
 CSV_PATH     = os.path.join(SCRIPT_DIR, 'benchmark_runs.csv')
-PARAMS_ROOT  = os.path.join(PIPELINE_DIR, 'params_files', 'simulation')   # /<category>/<name>.yml
+PARAMS_ROOT  = os.path.join(PIPELINE_DIR, 'params_files', 'benchmark')   # /<category>/<name>.yml
 
 INT_COLS = ['n_simulations', 'seed', 'n_bi', 'n_cont', 'n_cat', 'n_samples_1', 'n_samples_2',
             'n_shift_cont', 'n_shift_bi', 'n_shift_cat',
@@ -58,8 +50,8 @@ INT_COLS = ['n_simulations', 'seed', 'n_bi', 'n_cont', 'n_cat', 'n_samples_1', '
             'background_density', 'background_seed']
 FLOAT_COLS = ['corr_low', 'corr_high', 'shift_low', 'shift_high', 'hub_reuse_prob', 'background_strength']
 SIMULATION_COLS = INT_COLS + FLOAT_COLS
-# Background model columns: optional, a blank cell (or a missing column) means the default, the module background
-# (benchmark_runs_scale_free.csv names scale_free explicitly). module_size None = module_fraction x n_vars.
+# Optional simulation columns: a blank cell (or a missing column) means the default.
+# module_size None = module_fraction x n_vars.
 OPTIONAL_COLS = {'background_model': ('modules', str), 'module_size': (None, int), 'module_fraction': (0.1, float),
                  'module_correlation': (0.2, float),
                  'n_hub_cont': (0, int), 'n_hub_bi': (0, int), 'n_hub_cat': (0, int),
@@ -136,8 +128,8 @@ def render_params(run, path_config):
     return '\n'.join(lines) + '\n'
 
 
-def write_params(run, path_config, params_root=PARAMS_ROOT):
-    path = os.path.join(params_root, run['category'], f'{run["name"]}.yml')
+def write_params(run, path_config):
+    path = os.path.join(PARAMS_ROOT, run['category'], f'{run["name"]}.yml')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w') as f:
         f.write(render_params(run, path_config))
@@ -189,7 +181,6 @@ def run_pipeline(params_file, nextflow, profile, resume, dry_run):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--csv', default=CSV_PATH, help='run sheet (default: benchmark_runs.csv next to this script)')
     ap.add_argument('--only', nargs='+', metavar='NAME_OR_CATEGORY',
                     help='run only these runs and/or categories, e.g. --only baseline prevalence')
     ap.add_argument('--dry-run', action='store_true', help='write the params files and print the commands, run nothing')
@@ -200,17 +191,13 @@ def main():
     ap.add_argument('--path-config', default=None,
                     help='samplesheet of moDiNA configurations; sets run_type "file" (default: run_type "all")')
     ap.add_argument('--nextflow', default='nextflow', help='Nextflow executable (default: nextflow on PATH)')
-    ap.add_argument('--params-dir', default=PARAMS_ROOT,
-                    help='folder the params files are written to, as <category>/<name>.yml '
-                         '(default: params_files/simulation); use one folder per run sheet')
     args = ap.parse_args()
-    params_root = os.path.abspath(args.params_dir)
 
     path_config = os.path.abspath(args.path_config) if args.path_config else None
     if path_config and not os.path.exists(path_config):
         raise SystemExit(f'--path-config not found: {path_config}')
 
-    runs, skipped = read_runs(args.csv)
+    runs, skipped = read_runs(CSV_PATH)
     if args.only:
         wanted = set(args.only)
         unknown = wanted - {r['name'] for r in runs} - {r['category'] for r in runs}
@@ -225,7 +212,7 @@ def main():
     failed = []
     for i, run in enumerate(runs, start=1):
         label = f'{run["category"]}/{run["name"]}'
-        params_file = write_params(run, path_config, params_root)
+        params_file = write_params(run, path_config)
         print(f'[{i}/{len(runs)}] {label}  ->  {os.path.relpath(params_file, PIPELINE_DIR)}', flush=True)
         start = time.time()
         code = run_pipeline(params_file, args.nextflow, args.profile, args.resume, args.dry_run)
