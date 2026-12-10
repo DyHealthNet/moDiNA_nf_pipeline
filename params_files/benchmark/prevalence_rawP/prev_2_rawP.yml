@@ -4,7 +4,7 @@ name_context_1: "Context1"
 name_context_2: "Context2"
 run_type: "all"
 data_type: "simulation"
-out_dir: "/nfs/data/DyHealthNet/moDiNA_data/benchmark_hubs_rawP/prevalence/prev_2/"
+out_dir: "/nfs/data/DyHealthNet/moDiNA_data/benchmark_rawP/prevalence/prev_2/"
 
 simulation:
   n_simulations: 10

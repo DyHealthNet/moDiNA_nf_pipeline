@@ -4,7 +4,7 @@ name_context_1: "Context1"
 name_context_2: "Context2"
 run_type: "all"
 data_type: "simulation"
-out_dir: "/nfs/data/DyHealthNet/moDiNA_data/benchmark_hubs/sample_size/n_250/"
+out_dir: "/nfs/data/DyHealthNet/moDiNA_data/benchmark/sample_size/n_250/"
 
 simulation:
   n_simulations: 10
